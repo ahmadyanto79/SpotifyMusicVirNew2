@@ -1,0 +1,272 @@
+<!DOCTYPE html>
+<html lang="id">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>Spotify Clone</title>
+    <!-- Tailwind CSS -->
+    <script src="https://cdn.tailwindcss.com"></script>
+    <!-- FontAwesome untuk Icon -->
+    <link rel="stylesheet" href="https://cdnjs.cloudflare.com/ajax/libs/font-awesome/6.4.0/css/all.min.css">
+    <style>
+        /* Custom Scrollbar */
+        ::-webkit-scrollbar { width: 8px; }
+        ::-webkit-scrollbar-track { background: #121212; }
+        ::-webkit-scrollbar-thumb { background: #555; border-radius: 4px; }
+        ::-webkit-scrollbar-thumb:hover { background: #1db954; }
+    </style>
+</head>
+<body class="bg-black text-white h-screen flex flex-col font-sans overflow-hidden">
+
+    <div class="flex flex-1 overflow-hidden">
+        <!-- Sidebar -->
+        <aside class="w-64 bg-black p-6 flex flex-col hidden md:flex">
+            <h1 class="text-2xl font-bold text-white mb-8"><i class="fa-brands fa-spotify text-green-500 mr-2"></i>Spotify Clone</h1>
+            <nav class="space-y-4 text-gray-400 font-semibold">
+                <a href="#" class="block text-white hover:text-white transition"><i class="fa-solid fa-house mr-3"></i> Home</a>
+                <a href="#" class="block hover:text-white transition"><i class="fa-solid fa-magnifying-glass mr-3"></i> Search</a>
+                <a href="#" class="block hover:text-white transition"><i class="fa-solid fa-book mr-3"></i> Your Library</a>
+            </nav>
+        </aside>
+
+        <!-- Main Content -->
+        <main class="flex-1 bg-gradient-to-b from-gray-800 to-black overflow-y-auto rounded-lg m-2 p-6">
+            <!-- Album Info Header (Diisi oleh JS) -->
+            <div id="album-header" class="flex items-end gap-6 mb-8 animate-pulse">
+                <div class="w-48 h-48 bg-gray-700 shadow-2xl"></div>
+                <div>
+                    <p class="text-sm">Album</p>
+                    <h1 class="text-5xl font-bold bg-gray-700 w-64 h-12 mt-2 rounded"></h1>
+                </div>
+            </div>
+
+            <!-- Action Buttons -->
+            <div class="mb-6 flex items-center gap-4">
+                <button onclick="playTrack(0)" class="w-14 h-14 bg-green-500 rounded-full flex items-center justify-center hover:scale-105 transition shadow-lg text-black">
+                    <i class="fa-solid fa-play text-xl"></i>
+                </button>
+                <i class="fa-regular fa-heart text-3xl text-gray-400 hover:text-white cursor-pointer"></i>
+            </div>
+
+            <!-- Tracklist -->
+            <div class="w-full">
+                <div class="grid grid-cols-[auto_1fr_auto] gap-4 text-gray-400 border-b border-gray-800 pb-2 mb-4 px-4">
+                    <span>#</span>
+                    <span>Judul</span>
+                    <i class="fa-regular fa-clock"></i>
+                </div>
+                <div id="track-list" class="space-y-1">
+                    <div class="text-center text-gray-400 py-10">Memuat lagu dari server...</div>
+                </div>
+            </div>
+        </main>
+    </div>
+
+    <!-- Bottom Player -->
+    <footer class="bg-[#181818] border-t border-gray-800 h-24 px-4 flex items-center justify-between">
+        <!-- Now Playing Info -->
+        <div class="flex items-center gap-4 w-1/3">
+            <img id="player-cover" src="https://via.placeholder.com/56" alt="Cover" class="w-14 h-14 rounded hidden">
+            <div>
+                <h4 id="player-title" class="text-white text-sm font-semibold hover:underline cursor-pointer">Belum ada lagu</h4>
+                <p id="player-artist" class="text-gray-400 text-xs hover:underline cursor-pointer"></p>
+            </div>
+        </div>
+
+        <!-- Player Controls -->
+        <div class="flex flex-col items-center w-1/3">
+            <div class="flex items-center gap-6 text-gray-400">
+                <button onclick="prevTrack()" class="hover:text-white transition"><i class="fa-solid fa-backward-step text-lg"></i></button>
+                <button onclick="togglePlay()" class="w-8 h-8 bg-white rounded-full flex items-center justify-center hover:scale-105 transition text-black">
+                    <i id="play-pause-icon" class="fa-solid fa-play text-sm"></i>
+                </button>
+                <button onclick="nextTrack()" class="hover:text-white transition"><i class="fa-solid fa-forward-step text-lg"></i></button>
+            </div>
+            <div class="w-full max-w-md flex items-center gap-2 mt-2 text-xs text-gray-400">
+                <span id="current-time">0:00</span>
+                <input type="range" id="progress-bar" value="0" class="w-full h-1 bg-gray-600 rounded-lg appearance-none cursor-pointer accent-green-500">
+                <span id="total-time">0:00</span>
+            </div>
+        </div>
+
+        <!-- Volume Control -->
+        <div class="flex items-center justify-end gap-3 w-1/3 text-gray-400">
+            <i class="fa-solid fa-volume-high text-sm"></i>
+            <input type="range" id="volume-bar" min="0" max="1" step="0.01" value="1" class="w-24 h-1 bg-gray-600 rounded-lg appearance-none cursor-pointer accent-white">
+        </div>
+    </footer>
+
+    <!-- AUDIO OBJECT -->
+    <audio id="audio-player"></audio>
+
+    <script>
+        // ==========================================
+        // KONFIGURASI: Ganti dengan URL Pterodactyl Anda!
+        // ==========================================
+        const BACKEND_URL = 'http://node65.lunes.host:3245/api/album'; 
+        
+        let trackListData = [];
+        let currentIndex = 0;
+        let isPlaying = false;
+
+        const audioPlayer = document.getElementById('audio-player');
+        const playPauseIcon = document.getElementById('play-pause-icon');
+        const progressBar = document.getElementById('progress-bar');
+        const volumeBar = document.getElementById('volume-bar');
+
+        // Fungsi mengambil data
+        async function fetchAlbumData() {
+            try {
+                const response = await fetch(BACKEND_URL);
+                const data = await response.json();
+
+                // CATATAN: Struktur object (data.result dll) tergantung pada respon asli API kyzzz
+                // Asumsi standar API: mengembalikan cover, title, dan array tracks
+                const albumInfo = data.result || data.data || data; 
+                const tracks = albumInfo.tracks || [];
+
+                trackListData = tracks;
+                renderHeader(albumInfo);
+                renderTracklist(tracks);
+
+            } catch (error) {
+                console.error("Error loading music:", error);
+                document.getElementById('track-list').innerHTML = `<p class="text-red-500 text-center">Gagal memuat lagu. Pastikan Backend Pterodactyl menyala dan URL sudah benar.</p>`;
+            }
+        }
+
+        // Render Header Album
+        function renderHeader(album) {
+            const coverUrl = album.cover || album.thumbnail || 'https://via.placeholder.com/150';
+            const albumName = album.title || album.name || 'Unknown Album';
+            
+            document.getElementById('album-header').classList.remove('animate-pulse');
+            document.getElementById('album-header').innerHTML = `
+                <img src="${coverUrl}" alt="Album Cover" class="w-48 h-48 shadow-2xl object-cover rounded">
+                <div>
+                    <p class="text-sm font-bold uppercase tracking-wider">Album</p>
+                    <h1 class="text-5xl md:text-7xl font-extrabold mt-2 mb-4">${albumName}</h1>
+                    <p class="text-gray-300 text-sm font-semibold">Total ${trackListData.length} Lagu</p>
+                </div>
+            `;
+        }
+
+        // Render Daftar Lagu
+        function renderTracklist(tracks) {
+            const container = document.getElementById('track-list');
+            container.innerHTML = '';
+
+            tracks.forEach((track, index) => {
+                const trackName = track.title || track.name || `Track ${index + 1}`;
+                const artistName = track.artist || 'Unknown Artist';
+                const cover = track.cover || track.thumbnail || ''; // Jika ada per lagu
+
+                const div = document.createElement('div');
+                div.className = "grid grid-cols-[auto_1fr_auto] gap-4 items-center px-4 py-2 hover:bg-gray-800 rounded-md group cursor-pointer text-gray-300 hover:text-white";
+                div.onclick = () => playTrack(index);
+                
+                div.innerHTML = `
+                    <div class="w-6 text-right">
+                        <span class="group-hover:hidden">${index + 1}</span>
+                        <i class="fa-solid fa-play hidden group-hover:inline-block text-white"></i>
+                    </div>
+                    <div>
+                        <p class="text-white font-medium">${trackName}</p>
+                        <p class="text-sm text-gray-400">${artistName}</p>
+                    </div>
+                    <div class="text-sm text-gray-400">Play</div>
+                `;
+                container.appendChild(div);
+            });
+        }
+
+        // Fungsi Memutar Lagu
+        function playTrack(index) {
+            if (trackListData.length === 0) return;
+            currentIndex = index;
+            const track = trackListData[currentIndex];
+            
+            // Asumsi properti URL mp3 adalah track.url atau track.preview_url
+            const audioUrl = track.url || track.downloadUrl || track.preview_url;
+            
+            if (!audioUrl) {
+                alert("URL Audio tidak ditemukan untuk lagu ini.");
+                return;
+            }
+
+            audioPlayer.src = audioUrl;
+            audioPlayer.play();
+            isPlaying = true;
+
+            // Update UI Player Bawah
+            document.getElementById('player-cover').src = track.cover || track.thumbnail || 'https://via.placeholder.com/56';
+            document.getElementById('player-cover').classList.remove('hidden');
+            document.getElementById('player-title').innerText = track.title || track.name;
+            document.getElementById('player-artist').innerText = track.artist || 'Unknown Artist';
+            playPauseIcon.classList.replace('fa-play', 'fa-pause');
+        }
+
+        function togglePlay() {
+            if (!audioPlayer.src) return playTrack(0); // Play pertama jika belum ada
+            if (isPlaying) {
+                audioPlayer.pause();
+                playPauseIcon.classList.replace('fa-pause', 'fa-play');
+            } else {
+                audioPlayer.play();
+                playPauseIcon.classList.replace('fa-play', 'fa-pause');
+            }
+            isPlaying = !isPlaying;
+        }
+
+        function nextTrack() {
+            if (currentIndex < trackListData.length - 1) {
+                playTrack(currentIndex + 1);
+            } else {
+                playTrack(0); // Kembali ke awal
+            }
+        }
+
+        function prevTrack() {
+            if (currentIndex > 0) {
+                playTrack(currentIndex - 1);
+            }
+        }
+
+        // Format waktu (detik ke M:SS)
+        function formatTime(seconds) {
+            if (isNaN(seconds)) return "0:00";
+            const m = Math.floor(seconds / 60);
+            const s = Math.floor(seconds % 60);
+            return `${m}:${s < 10 ? '0' : ''}${s}`;
+        }
+
+        // Update Progress Bar
+        audioPlayer.addEventListener('timeupdate', () => {
+            document.getElementById('current-time').innerText = formatTime(audioPlayer.currentTime);
+            document.getElementById('total-time').innerText = formatTime(audioPlayer.duration);
+            if (audioPlayer.duration) {
+                progressBar.value = (audioPlayer.currentTime / audioPlayer.duration) * 100;
+            }
+        });
+
+        // Seek (Geser Progress Bar)
+        progressBar.addEventListener('input', (e) => {
+            if (audioPlayer.duration) {
+                const seekTime = (e.target.value / 100) * audioPlayer.duration;
+                audioPlayer.currentTime = seekTime;
+            }
+        });
+
+        // Volume Control
+        volumeBar.addEventListener('input', (e) => {
+            audioPlayer.volume = e.target.value;
+        });
+
+        // Otomatis lagu selanjutnya jika habis
+        audioPlayer.addEventListener('ended', nextTrack);
+
+        // Jalankan fetch saat halaman dimuat
+        window.onload = fetchAlbumData;
+    </script>
+</body>
+</html>
